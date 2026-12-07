@@ -12,12 +12,14 @@ import java.util.Locale;
 public class TableCard {
     private final LinearLayout card;
     private final Button chargeButton;
+    private final Button splitButton;
     private final Button printButton;
     private final TextView amountView;
     private final NumberFormat currencyFormatter;
 
     public TableCard(Activity activity, int tableIndex, 
                     OnChargeClickListener chargeListener,
+                    OnSplitClickListener splitListener,
                     OnPrintClickListener printListener) {
         
         currencyFormatter = NumberFormat.getCurrencyInstance(new Locale("es", "ES"));
@@ -43,6 +45,12 @@ public class TableCard {
         chargeButton.setOnClickListener(v -> chargeListener.onChargeClick(tableIndex));
         card.addView(chargeButton);
 
+        splitButton = new Button(activity);
+        splitButton.setText("Split");
+        splitButton.setTextSize(12f);
+        splitButton.setOnClickListener(v -> splitListener.onSplitClick(tableIndex));
+        card.addView(splitButton);
+
         printButton = new Button(activity);
         printButton.setText("Print Bill");
         printButton.setTextSize(12f);
@@ -59,17 +67,18 @@ public class TableCard {
     }
 
     public void setPaid(boolean paid) {
-        if (paid) {
-            card.setBackgroundColor(0xFFCCFFCC);
-            chargeButton.setVisibility(android.view.View.GONE);
-        } else {
-            card.setBackgroundColor(0xFFEFEFEF);
-            chargeButton.setVisibility(android.view.View.VISIBLE);
-        }
+        int visibility = paid ? android.view.View.GONE : android.view.View.VISIBLE;
+        card.setBackgroundColor(paid ? 0xFFCCFFCC : 0xFFEFEFEF);
+        chargeButton.setVisibility(visibility);
+        splitButton.setVisibility(visibility);
     }
 
     public interface OnChargeClickListener {
         void onChargeClick(int tableIndex);
+    }
+
+    public interface OnSplitClickListener {
+        void onSplitClick(int tableIndex);
     }
 
     public interface OnPrintClickListener {

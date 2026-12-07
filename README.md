@@ -61,7 +61,12 @@ app/src/main/java/app/honei/honei_terminal_intent_test_app/
    - The Honei Terminal app will open for payment processing
    - After successful payment, the table will be marked as paid (green background)
 
-3. **Print a ticket**:
+3. **Split a table**:
+   - Tap "Split" on any table
+   - Honei Terminal opens the split view with the table's pending items
+   - When the bill is paid in full, or the split view is closed with the X, the app gets every payment made: paid items are removed and the amount due is updated
+
+4. **Print a ticket**:
    - Tap "Print Bill" on any table
    - A receipt will be generated and sent to the printer
 
@@ -84,6 +89,34 @@ The payment result includes:
 - `amount`: The charged amount
 - `tip`: Tip amount (if any)
 - `paymentId`: Unique payment identifier
+
+### Split Intent
+
+The app sends the pending items as JSON in the `tab` extra:
+
+```java
+Intent intent = new Intent("app.honei.terminal.INIT_TAB_PAYMENT");
+intent.putExtra("tab", tabJson);
+startActivityForResult(intent, REQ_TAB_PAYMENT);
+```
+
+```json
+{
+  "reference": "table-4",
+  "tableName": "Table 4",
+  "remainingAmount": 23.5,
+  "items": [
+    { "id": "item-1", "name": "Coffee", "quantity": 2, "unitPrice": 1.8, "total": 3.6,
+      "modifiers": [{ "name": "Oat milk", "price": 0.4 }] }
+  ]
+}
+```
+
+The result includes:
+- `status`: "completed" (paid in full), "partial" or "cancelled" (no payments)
+- `reference` and `remainingAmount`
+- `payments`: JSON array with `paymentId`, `method`, `amount`, `tip`, `splitType`, `paidItemIds` and `itemParts`
+- `error` instead, when the bill is rejected
 
 ### Print Intent
 

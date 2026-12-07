@@ -11,6 +11,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+
 import app.honei.honei_terminal_intent_test_app.services.TableService;
 import app.honei.honei_terminal_intent_test_app.ui.TableCard;
 import app.honei.honei_terminal_intent_test_app.utils.TicketBuilder;
@@ -18,10 +21,12 @@ import app.honei.honei_terminal_intent_test_app.utils.TicketBuilder;
 import java.text.NumberFormat;
 import java.util.Locale;
 
-public class MainActivity extends Activity implements TableCard.OnChargeClickListener, TableCard.OnPrintClickListener {
+public class MainActivity extends Activity
+        implements TableCard.OnChargeClickListener, TableCard.OnSplitClickListener, TableCard.OnPrintClickListener {
 
     private static final String TAG = "TestCallerPOS";
     private static final int REQ_PAYMENT = 1001;
+    private static final int REQ_TAB_PAYMENT = 1002;
     private static final int REQ_PRINT = 2001;
     private static final int GRID_COLUMNS = 3;
 
@@ -70,7 +75,7 @@ public class MainActivity extends Activity implements TableCard.OnChargeClickLis
     private void buildGrid() {
         grid.removeAllViews();
         for (int i = 0; i < tableService.getTableCount(); i++) {
-            TableCard tableCard = new TableCard(this, i, this, this);
+            TableCard tableCard = new TableCard(this, i, this, this, this);
             tableCard.setAmount(tableService.getTableAmount(i));
             tableCard.setPaid(tableService.isTablePaid(i));
             
@@ -98,6 +103,18 @@ public class MainActivity extends Activity implements TableCard.OnChargeClickLis
     }
 
     @Override
+    public void onSplitClick(int tableIndex) {
+        try {
+            Intent intent = new Intent("app.honei.terminal.INIT_TAB_PAYMENT");
+            intent.putExtra("tab", tableService.buildTabPayload(tableIndex));
+            pendingTableIndex = tableIndex;
+            startActivityForResult(intent, REQ_TAB_PAYMENT);
+        } catch (JSONException | android.content.ActivityNotFoundException e) {
+            showMessage("❌ Split", "Could not open honei Terminal: " + e.getMessage());
+        }
+    }
+
+    @Override
     public void onPrintClick(int tableIndex) {
         String payload = TicketBuilder.buildTicketPayload(tableIndex, tableService.getTableItems(tableIndex));
 
@@ -122,6 +139,8 @@ public class MainActivity extends Activity implements TableCard.OnChargeClickLis
 
         if (requestCode == REQ_PAYMENT) {
             handlePaymentResult(resultCode, data);
+        } else if (requestCode == REQ_TAB_PAYMENT) {
+            handleTabPaymentResult(data);
         } else if (requestCode == REQ_PRINT) {
             handlePrintResult(resultCode, data);
         }
@@ -150,6 +169,47 @@ public class MainActivity extends Activity implements TableCard.OnChargeClickLis
 
         showResultDialog(ok, amount, tip, null);
         pendingTableIndex = -1;
+    }
+
+    /**
+     * INIT_TAB_PAYMENT result: `status` (completed, partial or cancelled),
+     * `remainingAmount` and `payments` (JSON array), or `error` when rejected.
+     */
+    private void handleTabPaymentResult(Intent data) {
+        int tableIndex = pendingTableIndex;
+        pendingTableIndex = -1;
+        if (data == null || data.getExtras() == null || tableIndex < 0) {
+            showMessage("❌ Split", "No result from honei Terminal");
+            return;
+        }
+        String error = data.getStringExtra("error");
+        if (error != null) {
+            showMessage("❌ Split rejected", error);
+            return;
+        }
+        try {
+            JSONArray payments = new JSONArray(String.valueOf(data.getStringExtra("payments")));
+            Object remaining = data.getExtras().get("remainingAmount");
+            double remainingAmount = remaining instanceof Number ? ((Number) remaining).doubleValue() : 0.0;
+            Log.d(TAG, "Tab payment result: status=" + data.getStringExtra("status")
+                    + ", remaining=" + remainingAmount + ", payments=" + payments);
+
+            tableService.applyTabPayments(tableIndex, remainingAmount, payments);
+            tableCards[tableIndex].setAmount(tableService.getTableAmount(tableIndex));
+            tableCards[tableIndex].setPaid(tableService.isTablePaid(tableIndex));
+            showMessage("Split: " + data.getStringExtra("status"),
+                    "Remaining: " + currencyFormatter.format(remainingAmount) + "\n\n" + payments.toString(2));
+        } catch (JSONException e) {
+            showMessage("❌ Split", "Invalid result: " + e.getMessage());
+        }
+    }
+
+    private void showMessage(String title, String message) {
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     private void handlePrintResult(int resultCode, Intent data) {

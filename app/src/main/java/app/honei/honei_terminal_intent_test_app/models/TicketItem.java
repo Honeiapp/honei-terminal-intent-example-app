@@ -4,11 +4,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class TicketItem {
+    private String id;
     private int units;
     private String name;
     private double unitPrice;
     private double price;
     private List<ModifierDef> modifiers = new ArrayList<>();
+
+    public String getId() {
+        return id;
+    }
+
+    public void setId(String id) {
+        this.id = id;
+    }
 
     public int getUnits() {
         return units;
