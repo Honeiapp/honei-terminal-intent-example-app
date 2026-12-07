@@ -109,7 +109,9 @@ public class TableService {
                     .put("quantity", ti.getUnits())
                     .put("unitPrice", ti.getUnitPrice())
                     .put("total", ti.getPrice())
-                    .put("modifiers", modifiers));
+                    .put("modifiers", modifiers)
+                    .put("totalParts", ti.getTotalParts())
+                    .put("paidPartIndices", new JSONArray(ti.getPaidParts())));
         }
         return new JSONObject()
                 .put("reference", "table-" + (index + 1))
@@ -119,17 +121,36 @@ public class TableService {
                 .toString();
     }
 
-    /** Drops the items paid in full and keeps what is still due. */
+    /** Drops the items paid in full, keeps the parts paid of divided ones and what is still due. */
     public void applyTabPayments(int index, double remainingAmount, JSONArray payments) {
         for (int p = 0; p < payments.length(); p++) {
             JSONObject payment = payments.optJSONObject(p);
-            JSONArray paidIds = payment != null ? payment.optJSONArray("paidItemIds") : null;
+            if (payment == null) continue;
+            JSONArray paidIds = payment.optJSONArray("paidItemIds");
             for (int i = 0; paidIds != null && i < paidIds.length(); i++) {
                 String id = paidIds.optString(i);
                 tableItems[index].removeIf(ti -> ti.getId().equals(id));
+            }
+            JSONArray itemParts = payment.optJSONArray("itemParts");
+            for (int i = 0; itemParts != null && i < itemParts.length(); i++) {
+                applyItemParts(index, itemParts.optJSONObject(i));
             }
         }
         tableAmounts[index] = MathUtils.round2(remainingAmount);
         tablePaid[index] = remainingAmount <= 0;
     }
-} 
+
+    private void applyItemParts(int index, JSONObject parts) {
+        if (parts == null) return;
+        String id = parts.optString("tabItemId");
+        JSONArray indices = parts.optJSONArray("partIndices");
+        for (TicketItem ti : tableItems[index]) {
+            if (!ti.getId().equals(id)) continue;
+            ti.setTotalParts(parts.optInt("totalParts", 1));
+            for (int i = 0; indices != null && i < indices.length(); i++) {
+                ti.getPaidParts().add(indices.optInt(i));
+            }
+        }
+        tableItems[index].removeIf(ti -> ti.getPaidParts().size() >= ti.getTotalParts());
+    }
+}

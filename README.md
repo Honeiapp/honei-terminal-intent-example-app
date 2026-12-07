@@ -107,10 +107,14 @@ startActivityForResult(intent, REQ_TAB_PAYMENT);
   "remainingAmount": 23.5,
   "items": [
     { "id": "item-1", "name": "Coffee", "quantity": 2, "unitPrice": 1.8, "total": 3.6,
-      "modifiers": [{ "name": "Oat milk", "price": 0.4 }] }
+      "modifiers": [{ "name": "Oat milk", "price": 0.4 }] },
+    { "id": "item-2", "name": "Pizza", "unitPrice": 12,
+      "totalParts": 3, "paidPartIndices": [0] }
   ]
 }
 ```
+
+`totalParts` and `paidPartIndices` are optional: they resend the parts of a divided item that were already paid, taken from the `itemParts` of earlier results.
 
 The result includes:
 - `status`: "completed" (paid in full), "partial" or "cancelled" (no payments)
