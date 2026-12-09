@@ -4,7 +4,7 @@ A test Android application for integrating with Honei Terminal payment system. T
 
 ## Features
 
-- **Table Management**: 12 tables with randomly generated orders
+- **Table Management**: 12 tables with randomly generated orders, kept on the device with their splits until "New tables"
 - **Payment Integration**: Test payment processing with Honei Terminal
 - **Ticket Printing**: Generate and print receipts for tables
 - **Clean Architecture**: Separated concerns with models, services, and UI components
@@ -64,7 +64,9 @@ app/src/main/java/app/honei/honei_terminal_intent_test_app/
 3. **Split a table**:
    - Tap "Split" on any table
    - Honei Terminal opens the split view with the table's pending items
-   - When the bill is paid in full, or the split view is closed with the X, the app gets every payment made: paid items are removed and the amount due is updated
+   - When the bill is paid in full, or the split view is closed with the X, the app gets the new splits and the amount due
+   - The splits are kept (also when the app is closed) and sent back on the next Split, so what was paid shows as paid
+   - "New tables" discards every table and its splits
 
 4. **Print a ticket**:
    - Tap "Print Bill" on any table
@@ -92,7 +94,7 @@ The payment result includes:
 
 ### Split Intent
 
-The app sends the pending items as JSON in the `tab` extra:
+The app sends the whole bill as JSON in the `tab` extra, with the splits honei Terminal handed back earlier. The terminal keeps no bill state: send it in full on every launch.
 
 ```java
 Intent intent = new Intent("app.honei.terminal.INIT_TAB_PAYMENT");
@@ -102,24 +104,38 @@ startActivityForResult(intent, REQ_TAB_PAYMENT);
 
 ```json
 {
-  "reference": "table-4",
+  "id": "table-4",
   "tableName": "Table 4",
-  "remainingAmount": 23.5,
+  "numberOfGuests": 4,
+  "totalDue": 13.06,
+  "allowCashPayment": true,
   "items": [
-    { "id": "item-1", "name": "Coffee", "quantity": 2, "unitPrice": 1.8, "total": 3.6,
-      "modifiers": [{ "name": "Oat milk", "price": 0.4 }] },
-    { "id": "item-2", "name": "Pizza", "unitPrice": 12,
-      "totalParts": 3, "paidPartIndices": [0] }
+    { "tabItemId": "item-1", "name": "Cheesecake", "quantity": 2, "price": 11.40,
+      "modifierOptions": [{ "name": "Special sauce" }] },
+    { "tabItemId": "item-2", "name": "Caesar Salad", "price": 10 }
+  ],
+  "splits": [
+    { "id": "6b173f9f0dab0e11949af290", "type": "by_items", "amount": 3.34, "tip": 0,
+      "paymentMethod": "card", "paidDate": 1765236000000,
+      "card": { "brand": "VISA", "last4": "4242", "authorizationId": "123456" },
+      "items": [{ "tabItemId": "item-2:1", "part": 1, "totalParts": 3, "amount": 3.34 }] },
+    { "id": "6b1740220dab0e11949af2cd", "type": "by_amount", "amount": 5, "tip": 0,
+      "paymentMethod": "cash", "paidDate": 1765236300000 }
   ]
 }
 ```
 
-`totalParts` and `paidPartIndices` are optional: they resend the parts of a divided item that were already paid, taken from the `itemParts` of earlier results.
+- Only `id` and `totalDue` are required: `{ "id": "T-1", "totalDue": 21.40 }` charges by amount and by people.
+- `items` are the bill lines. `price` is the line total with modifiers; a line with a whole `quantity` is split into units `item-1:1`, `item-1:2`… that can be paid one by one.
+- What is pending on the items may exceed `totalDue`, never fall short of it.
+- `numberOfGuests` sets the people to split by (default 2).
+- `allowCashPayment` shows cash, if the terminal allows it too.
+- `splits` are the earlier results, unchanged.
 
 The result includes:
 - `status`: "completed" (paid in full), "partial" or "cancelled" (no payments)
-- `reference` and `remainingAmount`
-- `payments`: JSON array with `paymentId`, `method`, `amount`, `tip`, `splitType`, `paidItemIds` and `itemParts`
+- `id` and the new `totalDue`
+- `splits`: JSON array with the payments made in this launch, in the shape above. `items` lists each unit paid, or each part (`part`, 1-based, of `totalParts`); `shares` (`paid` of `total`) is set when paid by people. `id` is the honei payment; null for cash counted by hand.
 - `error` instead, when the bill is rejected
 
 ### Print Intent

@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -29,6 +30,7 @@ public class MainActivity extends Activity
     private static final int REQ_TAB_PAYMENT = 1002;
     private static final int REQ_PRINT = 2001;
     private static final int GRID_COLUMNS = 3;
+    private static final String KEY_PENDING_TABLE = "pendingTable";
 
     private TableService tableService;
     private GridLayout grid;
@@ -40,11 +42,21 @@ public class MainActivity extends Activity
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        tableService = new TableService();
+        tableService = new TableService(getSharedPreferences("test_pos", MODE_PRIVATE));
+        // Android may recreate this activity while honei Terminal is open.
+        if (savedInstanceState != null) {
+            pendingTableIndex = savedInstanceState.getInt(KEY_PENDING_TABLE, -1);
+        }
         currencyFormatter = NumberFormat.getCurrencyInstance(new Locale("es", "ES"));
         tableCards = new TableCard[tableService.getTableCount()];
 
         setupUI();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(KEY_PENDING_TABLE, pendingTableIndex);
     }
 
     private void setupUI() {
@@ -58,6 +70,19 @@ public class MainActivity extends Activity
         title.setText("Test POS");
         title.setTextSize(20f);
         root.addView(title);
+
+        Button newTables = new Button(this);
+        newTables.setText("New tables");
+        newTables.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("New tables")
+                .setMessage("Discard every table and its splits?")
+                .setPositiveButton("Discard", (d, which) -> {
+                    tableService.generateRandomTables();
+                    buildGrid();
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
+        root.addView(newTables);
 
         ScrollView scroll = new ScrollView(this);
         root.addView(scroll, new LinearLayout.LayoutParams(
@@ -173,7 +198,7 @@ public class MainActivity extends Activity
 
     /**
      * INIT_TAB_PAYMENT result: `status` (completed, partial or cancelled),
-     * `remainingAmount` and `payments` (JSON array), or `error` when rejected.
+     * `totalDue` and the new `splits` (JSON array), or `error` when rejected.
      */
     private void handleTabPaymentResult(Intent data) {
         int tableIndex = pendingTableIndex;
@@ -188,17 +213,17 @@ public class MainActivity extends Activity
             return;
         }
         try {
-            JSONArray payments = new JSONArray(String.valueOf(data.getStringExtra("payments")));
-            Object remaining = data.getExtras().get("remainingAmount");
-            double remainingAmount = remaining instanceof Number ? ((Number) remaining).doubleValue() : 0.0;
+            JSONArray splits = new JSONArray(String.valueOf(data.getStringExtra("splits")));
+            Object due = data.getExtras().get("totalDue");
+            double totalDue = due instanceof Number ? ((Number) due).doubleValue() : 0.0;
             Log.d(TAG, "Tab payment result: status=" + data.getStringExtra("status")
-                    + ", remaining=" + remainingAmount + ", payments=" + payments);
+                    + ", totalDue=" + totalDue + ", splits=" + splits);
 
-            tableService.applyTabPayments(tableIndex, remainingAmount, payments);
+            tableService.applyTabResult(tableIndex, totalDue, splits);
             tableCards[tableIndex].setAmount(tableService.getTableAmount(tableIndex));
             tableCards[tableIndex].setPaid(tableService.isTablePaid(tableIndex));
             showMessage("Split: " + data.getStringExtra("status"),
-                    "Remaining: " + currencyFormatter.format(remainingAmount) + "\n\n" + payments.toString(2));
+                    "Due: " + currencyFormatter.format(totalDue) + "\n\n" + splits.toString(2));
         } catch (JSONException e) {
             showMessage("❌ Split", "Invalid result: " + e.getMessage());
         }
